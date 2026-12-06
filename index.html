@@ -1,38 +1,69 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>واين طبيب | Wayn Tabib</title>
-<style>
-body{font-family:Arial,sans-serif;margin:0;background:#f2f7ff;color:#111;text-align:center}
-header{background:#0b6cff;color:white;padding:40px 20px}
-header h1{font-size:42px;margin:0}
-header p{font-size:18px;opacity:.9}
-.search{background:white;max-width:500px;margin:-20px auto 20px;padding:15px;border-radius:15px;box-shadow:0 5px 20px rgba(0,0,0,.1)}
-input,select{width:100%;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:10px;font-size:16px}
-button{background:#0b6cff;color:white;border:0;padding:14px;width:100%;border-radius:10px;font-size:18px;font-weight:bold}
-.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:15px;padding:20px}
-.card{background:white;width:280px;padding:20px;border-radius:15px;box-shadow:0 3px 15px rgba(0,0,0,.08);text-align:right}
-.card h3{margin:0 0 5px;color:#0b6cff}
-footer{padding:20px;color:#777}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f5ec">
+  <meta name="description" content="ابحث عن الأطباء والعيادات حسب الاختصاص والمنطقة مع وين طبيب.">
+  <title>وين طبيب — ابحث عن طبيب قريب منك</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
 </head>
 <body>
-<header>
-<h1>واين طبيب ؟</h1>
-<p>لقا طبيبك القريب ليك في الجزائر - بسهولة و بسرعة</p>
-</header>
-<div class="search">
-<input placeholder="واش تحوس ؟ مثال: طبيب أسنان">
-<select><option>الشلف</option><option>الجزائر العاصمة</option><option>وهران</option><option>قسنطينة</option></select>
-<button>حوس ضرك 🔍</button>
-</div>
-<div class="cards">
-<div class="card"><h3>د. محمد بن عيسى</h3><p>طبيب عام - الشلف</p><p>⭐ 4.9 - متوفر اليوم</p></div>
-<div class="card"><h3>د. سارة حداد</h3><p>طبيبة أسنان - الشلف</p><p>⭐ 4.8 - متوفر غدوة</p></div>
-<div class="card"><h3>د. يوسف كريم</h3><p>طبيب أطفال - الجزائر</p><p>⭐ 5.0 - متوفر اليوم</p></div>
-</div>
-<footer>Wayn Tabib © 2026 - صنع في الجزائر 🇩🇿</footer>
+  <header class="masthead container">
+    <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="44" height="44"><span>وين طبيب<small>دليل البحث عن الأطباء</small></span></a>
+    <nav aria-label="روابط سريعة"><a href="#prepare">قبل الزيارة</a></nav>
+  </header>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="headline">
+      <img class="hero-map" src="assets/map.svg" alt="" width="510" height="290">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="status-dot"></span> عيادات وأطباء</span>
+        <h1 id="headline">طبيب قريب منك<span>.</span></h1>
+        <p>اختر الاختصاص والمنطقة، وشاهد الأطباء والعيادات على الخريطة.</p>
+      </div>
+    </section>
+
+    <section class="search-panel" aria-labelledby="search-heading">
+      <div class="section-heading"><p class="kicker">٠١ / البحث</p><h2 id="search-heading">ابحث عن طبيب</h2></div>
+      <form id="doctor-search" aria-describedby="maps-note">
+        <div class="search-fields">
+          <label>الاختصاص
+            <select name="specialty" id="specialty">
+              <option value="أطباء">جميع الاختصاصات</option>
+              <option value="طبيب عام">الطب العام</option>
+              <option value="طبيب أسنان">طب الأسنان</option>
+              <option value="طبيب أطفال">طب الأطفال</option>
+              <option value="طبيب جلدية">الأمراض الجلدية</option>
+              <option value="طبيب عيون">طب العيون</option>
+              <option value="طبيب نسائية وتوليد">النساء والتوليد</option>
+              <option value="طبيب عظام">جراحة العظام</option>
+              <option value="طبيب أنف وأذن وحنجرة">الأنف والأذن والحنجرة</option>
+            </select>
+          </label>
+          <label>المدينة أو الحي <span class="optional">(اختياري)</span>
+            <input type="text" name="area" id="area" dir="auto" maxlength="100" autocomplete="off" placeholder="اتركه فارغًا للبحث بالقرب منك">
+          </label>
+          <button type="submit" class="button">عرض على الخريطة <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 4H4v16h16V10m-9 3 9-9m-6 0h6v6"/></svg></button>
+        </div>
+        <p class="note" id="maps-note">تُفتح النتائج في خرائط Google. تحقّق من العنوان وساعات العمل مع العيادة قبل الذهاب.</p>
+        <noscript><p>فعّل JavaScript لاستخدام البحث حسب الاختصاص والمنطقة.</p></noscript>
+      </form>
+    </section>
+
+    <section class="prepare-panel" id="prepare" aria-labelledby="prepare-heading">
+      <div class="section-heading"><p class="kicker">٠٢ / قائمة بسيطة</p><h2 id="prepare-heading">قبل الذهاب للعيادة</h2><p>خطوات لتجهيز زيارتك. لا تُحفظ الاختيارات عند إغلاق الصفحة.</p></div>
+      <div class="checklist" role="group" aria-labelledby="prepare-heading">
+        <label><input type="checkbox" autocomplete="off"> تأكّدت من العنوان وساعات العمل</label>
+        <label><input type="checkbox" autocomplete="off"> سألت عن الموعد وتكلفة الزيارة</label>
+        <label><input type="checkbox" autocomplete="off"> تأكّدت مما أحتاج إلى إحضاره</label>
+        <p id="checklist-progress" class="check-progress" role="status">٠ من ٣ خطوات</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer container"><p>أداة للبحث عن العيادات، وليست للتشخيص أو لحالات الطوارئ.</p><a href="privacy.html">سياسة الخصوصية</a></footer>
 </body>
 </html>

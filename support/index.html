@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>التواصل بشأن الخصوصية — وين طبيب</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="masthead container"><a class="brand" href="/"><img src="/assets/mark.svg" alt="" width="44" height="44">وين طبيب</a></header>
+  <main class="document container">
+    <p class="kicker">وين طبيب / التواصل</p>
+    <h1>التواصل بشأن الخصوصية</h1>
+    <p id="support-note">استخدم هذا النموذج لأسئلة الخصوصية أو لطلب حذف رسالة سابقة. لا تكتب معلومات طبية أو بيانات حساسة.</p>
+    <form class="support-form" name="privacy-contact" method="post" action="/support/thanks" data-netlify="true" netlify-honeypot="bot-field" aria-describedby="support-note">
+      <input type="hidden" name="form-name" value="privacy-contact">
+      <p hidden><label>اترك هذا الحقل فارغًا <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+      <label>بريدك الإلكتروني <input type="email" name="email" dir="ltr" autocomplete="email" maxlength="254" required></label>
+      <label>رسالتك <textarea name="message" dir="auto" maxlength="2000" required></textarea></label>
+      <button class="button" type="submit">إرسال الطلب</button>
+    </form>
+  </main>
+</body>
+</html>

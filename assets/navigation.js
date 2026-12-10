@@ -1,24 +1,45 @@
 'use strict';
 
-let userMarker, routeLine, watchId, mode = 'foot';
+// خادم FOSSGIS يدعم ملف المشي (foot) والسيارة (car). سياسته: طلب واحد في الثانية كحد أقصى.
+const ROUTER_BASE = 'https://routing.openstreetmap.de';
+const ROUTE_INTERVAL_MS = 10000; // تحديث المسار تلقائيًا مرة كل 10 ثوانٍ كحد أقصى
+const ROUTE_HARD_MIN_MS = 1100;  // حد أدنى صارم بين أي طلبين
+const ARRIVED_METERS = 50;
+const NEAR_METERS = 200;
+const NEAR_RESET_METERS = 250;
+
+let userMarker = null, routeLine = null, watchId = null, mode = 'foot';
+let lastRouteAt = 0, routeSeq = 0, nearAnnounced = false;
+
 const params = new URLSearchParams(location.search);
 
-function parseCoord(value, min, max, fallback) {
-  const n = parseFloat(value);
-  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+function parseCoord(value, min, max) {
+  if (value === null || value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
-const destLat = parseCoord(params.get('lat'), -90, 90, 36.1650);
-const destLng = parseCoord(params.get('lng'), -180, 180, 2.1850);
+const destLat = parseCoord(params.get('lat'), -90, 90);
+const destLng = parseCoord(params.get('lng'), -180, 180);
+const hasDest = destLat !== null && destLng !== null;
 const destName = (params.get('name') || 'العيادة').slice(0, 100);
 
-const map = L.map('map').setView([destLat, destLng], 14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+const map = L.map('map').setView(hasDest ? [destLat, destLng] : [28.0, 2.6], hasDest ? 14 : 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Routing: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>'
+}).addTo(map);
 
-// الاسم يأتي من الرابط، لذلك يُدرج كنص عادي وليس كـ HTML (منع XSS)
-const popupContent = document.createElement('div');
-popupContent.textContent = '🏥 ' + destName;
-L.marker([destLat, destLng]).addTo(map).bindPopup(popupContent).openPopup();
+if (hasDest) {
+  // الاسم يأتي من الرابط، لذلك يُدرج كنص عادي وليس كـ HTML (منع XSS)
+  const popupContent = document.createElement('div');
+  popupContent.textContent = '🏥 ' + destName;
+  L.marker([destLat, destLng]).addTo(map).bindPopup(popupContent).openPopup();
+} else {
+  // لا نعرض عيادة وهمية: بدون إحداثيات في الرابط لا توجد وجهة للملاحة
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('statusTxt').textContent = 'لم يُحدَّد موقع العيادة';
+}
 
 function speak(txt) {
   try {
@@ -30,20 +51,37 @@ function speak(txt) {
   } catch (e) {}
 }
 
+function setTracking(on, text) {
+  document.getElementById('startBtn').hidden = on;
+  document.getElementById('stopBtn').hidden = !on;
+  document.getElementById('statusTxt').textContent = text;
+}
+
 function setMode(m) {
   mode = m;
   document.getElementById('btnFoot').classList.toggle('active', m === 'foot');
   document.getElementById('btnCar').classList.toggle('active', m === 'car');
-  if (userMarker) drawRoute();
+  drawRoute(true);
 }
 
-async function drawRoute() {
+async function drawRoute(force = false) {
+  if (!userMarker || !hasDest) return;
+  const now = Date.now();
+  const sinceLast = now - lastRouteAt;
+  if (!force && sinceLast < ROUTE_INTERVAL_MS) return;
+  if (force && sinceLast < ROUTE_HARD_MIN_MS) {
+    setTimeout(() => drawRoute(true), ROUTE_HARD_MIN_MS - sinceLast);
+    return;
+  }
+  lastRouteAt = now;
+  const seq = ++routeSeq;
   const u = userMarker.getLatLng();
-  const profile = mode === 'foot' ? 'foot' : 'driving';
-  const url = `https://router.project-osrm.org/route/v1/${profile}/${u.lng},${u.lat};${destLng},${destLat}?overview=full&geometries=geojson`;
+  const url = `${ROUTER_BASE}/routed-${mode}/route/v1/driving/${u.lng},${u.lat};${destLng},${destLat}?overview=full&geometries=geojson`;
   try {
     const r = await fetch(url);
+    if (!r.ok) return;
     const j = await r.json();
+    if (seq !== routeSeq) return; // وصل رد أقدم بعد رد أحدث، نتجاهله
     if (j.routes && j.routes[0]) {
       const route = j.routes[0];
       const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
@@ -55,39 +93,54 @@ async function drawRoute() {
   } catch (e) {}
 }
 
+function onPosition(pos) {
+  const lat = pos.coords.latitude, lng = pos.coords.longitude;
+  if (!userMarker) {
+    userMarker = L.marker([lat, lng]).addTo(map).bindPopup('📍 أنت هنا');
+    map.setView([lat, lng], 15);
+  } else {
+    userMarker.setLatLng([lat, lng]);
+  }
+  const d = map.distance([lat, lng], [destLat, destLng]);
+  if (d < ARRIVED_METERS) {
+    speak('وصلت للعيادة، الحمد لله على السلامة');
+    stopNav();
+    return;
+  }
+  drawRoute();
+  if (d < NEAR_METERS) {
+    if (!nearAnnounced) {
+      nearAnnounced = true;
+      speak('قربت، بقالك شوية برك');
+    }
+  } else if (d > NEAR_RESET_METERS) {
+    nearAnnounced = false;
+  }
+}
+
+function onGeoError() {
+  alert('فعل GPS و اسمح للموقع');
+  stopNav();
+}
+
 function startNav() {
-  document.getElementById('startBtn').hidden = true;
-  document.getElementById('stopBtn').hidden = false;
-  document.getElementById('statusTxt').textContent = 'جاري التتبع...';
-  speak('نبدأ الملاحة إلى ' + destName + ', اتبع الطريق الأزرق');
+  if (!hasDest) return;
   if (!navigator.geolocation) {
     alert('المتصفح ما يدعمش الموقع');
     return;
   }
-  watchId = navigator.geolocation.watchPosition(pos => {
-    const lat = pos.coords.latitude, lng = pos.coords.longitude;
-    if (!userMarker) {
-      userMarker = L.marker([lat, lng]).addTo(map).bindPopup('📍 أنت هنا');
-      map.setView([lat, lng], 15);
-    } else {
-      userMarker.setLatLng([lat, lng]);
-    }
-    drawRoute();
-    const d = map.distance([lat, lng], [destLat, destLng]);
-    if (d < 50) {
-      speak('وصلت للعيادة، الحمد لله على السلامة');
-      stopNav();
-    } else if (d < 200) {
-      speak('قربت، بقالك شوية برك');
-    }
-  }, () => { alert('فعل GPS و اسمح للموقع'); }, { enableHighAccuracy: true });
+  nearAnnounced = false;
+  setTracking(true, 'جاري التتبع...');
+  speak('نبدأ الملاحة إلى ' + destName + ', اتبع الطريق الأزرق');
+  watchId = navigator.geolocation.watchPosition(onPosition, onGeoError, { enableHighAccuracy: true });
 }
 
 function stopNav() {
-  if (watchId) navigator.geolocation.clearWatch(watchId);
-  document.getElementById('startBtn').hidden = false;
-  document.getElementById('stopBtn').hidden = true;
-  document.getElementById('statusTxt').textContent = 'متوقف';
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  setTracking(false, 'متوقف');
 }
 
 document.getElementById('btnFoot').addEventListener('click', () => setMode('foot'));

@@ -51,6 +51,8 @@ input::placeholder { color: #596e65; }
 .check-progress { justify-self: end; margin-top: .15rem; color: var(--muted); font-size: .85rem; }
 .site-footer { padding-block: .65rem 1.35rem; color: var(--muted); font-size: .85rem; }
 .site-footer a { color: var(--ink); padding-block: .45rem; }
+.footer-hits { margin-top: 10px; font-size: 13px; opacity: .7; }
+.footer-hits img { vertical-align: middle; }
 .document { max-width: 45rem; margin-bottom: 2rem; padding: clamp(1rem, 5vw, 2.8rem); border: 1px solid var(--line); border-radius: 1.2rem; background: var(--surface); }
 .document h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); }
 .document section, .document .button, .support-form { margin-top: 1.2rem; }

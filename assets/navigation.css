@@ -15,3 +15,6 @@ button:disabled{opacity:.5}
 .modes button{background:#eee;color:#111;padding:10px;font-size:15px}
 .modes button.active{background:#111;color:#fff}
 .hint{text-align:center;color:#666;font-size:13px}
+/* دبوس الوجهة: قطرة حمراء مع أيقونة العيادة */
+.dest-pin .pin{width:36px;height:36px;border-radius:50% 50% 50% 0;background:#dc2626;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.dest-pin b{display:block;transform:rotate(45deg);text-align:center;line-height:30px;font-size:16px}

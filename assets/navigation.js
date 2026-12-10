@@ -22,7 +22,7 @@ const DIRECTIONS = {
 };
 const TURN_TYPES = ['turn', 'fork', 'end of road', 'off ramp', 'on ramp', 'merge'];
 
-let userDot = null, userAccuracy = null, routeLine = null, watchId = null, mode = 'foot';
+let userDot = null, userAccuracy = null, routeLine = null, routeCase = null, watchId = null, mode = 'foot';
 let lastRouteAt = 0, routeSeq = 0, nearAnnounced = false, lastOffRouteAt = 0;
 let routeCoords = [], routeSteps = [], stepIdx = 0;
 const spoken = new Set();
@@ -41,19 +41,48 @@ const hasDest = destLat !== null && destLng !== null;
 const destName = (params.get('name') || 'العيادة').slice(0, 100);
 
 const map = L.map('map').setView(hasDest ? [destLat, destLng] : [28.0, 2.6], hasDest ? 14 : 5);
-// خرائط CARTO Voyager: شوارع أوضح، وصور بدقة مضاعفة للشاشات عالية الدقة
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-  subdomains: 'abcd',
-  maxZoom: 20,
-  detectRetina: true,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> | Routing: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>'
-}).addTo(map);
+
+// أنماط الخريطة: نهاري (Voyager) وليلي (Dark Matter) من CARTO
+const TILE_LIGHT = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const TILE_DARK = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> | Routing: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>';
+let darkMap = false, tileLayer = null;
+
+function applyTiles() {
+  if (tileLayer) map.removeLayer(tileLayer);
+  tileLayer = L.tileLayer(darkMap ? TILE_DARK : TILE_LIGHT, {
+    subdomains: 'abcd',
+    maxZoom: 20,
+    detectRetina: true,
+    attribution: ATTRIBUTION
+  }).addTo(map);
+}
+applyTiles();
+
+function casingColor() {
+  return darkMap ? '#0f172a' : '#ffffff';
+}
+
+function toggleMapStyle() {
+  darkMap = !darkMap;
+  applyTiles();
+  if (routeCase) routeCase.setStyle({ color: casingColor() });
+  document.getElementById('btnMap').textContent = darkMap ? '☀️ نهاري' : '🌙 ليلي';
+}
 
 if (hasDest) {
+  // دبوس وجهة مميز بدل الدبوس الافتراضي
+  const destIcon = L.divIcon({
+    className: 'dest-pin',
+    html: '<div class="pin"><b>🏥</b></div>',
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36]
+  });
   // الاسم يأتي من الرابط، لذلك يُدرج كنص عادي وليس كـ HTML (منع XSS)
   const popupContent = document.createElement('div');
   popupContent.textContent = '🏥 ' + destName;
-  L.marker([destLat, destLng]).addTo(map).bindPopup(popupContent).openPopup();
+  L.marker([destLat, destLng], { icon: destIcon }).addTo(map).bindPopup(popupContent).openPopup();
 } else {
   // لا نعرض عيادة وهمية: بدون إحداثيات في الرابط لا توجد وجهة للملاحة
   document.getElementById('startBtn').disabled = true;
@@ -177,8 +206,17 @@ async function drawRoute(force = false) {
         text: instructionText(s.maneuver)
       }));
       stepIdx = 0;
+      // خط المسار بإطار أبيض (أو داكن ليلًا) تحته لوضوحه فوق الشوارع
+      if (routeCase) map.removeLayer(routeCase);
       if (routeLine) map.removeLayer(routeLine);
-      routeLine = L.polyline(routeCoords, { color: '#2563eb', weight: 6 }).addTo(map);
+      routeCase = L.polyline(routeCoords, {
+        color: casingColor(), weight: 11, opacity: 0.9,
+        lineCap: 'round', lineJoin: 'round', interactive: false
+      }).addTo(map);
+      routeLine = L.polyline(routeCoords, {
+        color: '#2563eb', weight: 6, opacity: 1,
+        lineCap: 'round', lineJoin: 'round', interactive: false
+      }).addTo(map);
       document.getElementById('dist').textContent = (route.distance / 1000).toFixed(2) + ' كم';
       document.getElementById('time').textContent = Math.round(route.duration / 60) + ' د';
     }
@@ -241,5 +279,6 @@ function stopNav() {
 
 document.getElementById('btnFoot').addEventListener('click', () => setMode('foot'));
 document.getElementById('btnCar').addEventListener('click', () => setMode('car'));
+document.getElementById('btnMap').addEventListener('click', toggleMapStyle);
 document.getElementById('startBtn').addEventListener('click', startNav);
 document.getElementById('stopBtn').addEventListener('click', stopNav);

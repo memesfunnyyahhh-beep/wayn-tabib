@@ -10,6 +10,7 @@ header b{font-size:20px}
 small{color:#666}
 button{display:block;width:100%;background:#0f766e;color:#fff;border:0;padding:15px;border-radius:999px;font-size:18px;font-weight:900;margin-top:10px}
 button.stop{background:#ef4444}
+button:disabled{opacity:.5}
 .modes{display:flex;gap:8px;margin-top:10px}
 .modes button{background:#eee;color:#111;padding:10px;font-size:15px}
 .modes button.active{background:#111;color:#fff}

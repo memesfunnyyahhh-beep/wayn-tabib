@@ -5,22 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>وين نروح؟ | وين طبيب</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<style>
-*{box-sizing:border-box;font-family:system-ui,Tahoma,sans-serif}
-body{margin:0;background:#f6f8f7}
-header{background:#0b3d2e;color:#fff;padding:14px;text-align:center}
-header b{font-size:20px}
-#map{height:65vh;width:100%}
-.box{background:#fff;margin:12px;border-radius:16px;padding:14px;box-shadow:0 4px 20px rgba(0,0,0,.06)}
-.row{display:flex;justify-content:space-between;align-items:center}
-.big{font-size:22px;font-weight:900}
-small{color:#666}
-button{width:100%;background:#0f766e;color:#fff;border:0;padding:15px;border-radius:999px;font-size:18px;font-weight:900;margin-top:10px}
-button.stop{background:#ef4444}
-.modes{display:flex;gap:8px;margin-top:10px}
-.modes button{background:#eee;color:#111;padding:10px;font-size:15px}
-.modes button.active{background:#111;color:#fff}
-</style>
+<link rel="stylesheet" href="assets/navigation.css">
 </head>
 <body>
 <header><b>🧭 وين نروح؟</b><br><small>وين طبيب - الملاحة للعيادة</small></header>
@@ -28,79 +13,15 @@ button.stop{background:#ef4444}
 <div class="box">
 <div class="row"><div><div class="big" id="dist">-- كم</div><small>المسافة المتبقية</small></div><div><div class="big" id="time">-- د</div><small>الوقت المتوقع</small></div><div><div class="big" id="status">📍</div><small id="statusTxt">بانتظار موقعك</small></div></div>
 <div class="modes">
-<button id="btnFoot" class="active" onclick="setMode('foot')">🚶 على رجليك</button>
-<button id="btnCar" onclick="setMode('car')">🚗 بالسيارة</button>
+<button id="btnFoot" class="active" type="button">🚶 على رجليك</button>
+<button id="btnCar" type="button">🚗 بالسيارة</button>
 </div>
-<button id="startBtn" onclick="startNav()">▶️ ابدأ الملاحة + الصوت</button>
-<button id="stopBtn" class="stop" onclick="stopNav()" style="display:none">⏹️ أوقف الملاحة</button>
-<p style="text-align:center;color:#666;font-size:13px">خلي الشاشة محلولة باش الموقع ما يحبسش<br>الرابط: wintabib-navigation.html?lat=36.7650&lng=3.0600&name=العيادة</p>
+<button id="startBtn" type="button">▶️ ابدأ الملاحة + الصوت</button>
+<button id="stopBtn" class="stop" type="button" hidden>⏹️ أوقف الملاحة</button>
+<p class="hint">خلي الشاشة محلولة باش الموقع ما يحبسش<br>الرابط: wintabib-navigation.html?lat=36.7650&amp;lng=3.0600&amp;name=العيادة</p>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-let map, userMarker, destMarker, routeLine, watchId, mode='foot';
-let params = new URLSearchParams(location.search);
-let destLat = parseFloat(params.get('lat')) || 36.1650;
-let destLng = parseFloat(params.get('lng')) || 2.1850;
-let destName = params.get('name') || 'العيادة';
-
-map = L.map('map').setView([destLat, destLng], 14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
-destMarker = L.marker([destLat, destLng]).addTo(map).bindPopup('🏥 '+destName).openPopup();
-
-function speak(txt){
-  try{
-    let u = new SpeechSynthesisUtterance(txt);
-    u.lang='ar-DZ'; u.rate=1;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }catch(e){}
-}
-function setMode(m){
-  mode=m;
-  document.getElementById('btnFoot').classList.toggle('active', m==='foot');
-  document.getElementById('btnCar').classList.toggle('active', m==='car');
-  if(userMarker) drawRoute();
-}
-async function drawRoute(){
-  let u = userMarker.getLatLng();
-  let profile = mode==='foot' ? 'foot' : 'driving';
-  let url = `https://router.project-osrm.org/route/v1/${profile}/${u.lng},${u.lat};${destLng},${destLat}?overview=full&geometries=geojson`;
-  try{
-    let r = await fetch(url); let j = await r.json();
-    if(j.routes && j.routes[0]){
-      let route = j.routes[0];
-      let coords = route.geometry.coordinates.map(c=>[c[1],c[0]]);
-      if(routeLine) map.removeLayer(routeLine);
-      routeLine = L.polyline(coords,{color:'#2563eb',weight:6}).addTo(map);
-      document.getElementById('dist').innerText = (route.distance/1000).toFixed(2)+' كم';
-      document.getElementById('time').innerText = Math.round(route.duration/60)+' د';
-    }
-  }catch(e){}
-}
-function startNav(){
-  document.getElementById('startBtn').style.display='none';
-  document.getElementById('stopBtn').style.display='block';
-  document.getElementById('statusTxt').innerText='جاري التتبع...';
-  speak('نبدأ الملاحة إلى '+destName+', اتبع الطريق الأزرق');
-  if(!navigator.geolocation){ alert('المتصفح ما يدعمش الموقع'); return; }
-  watchId = navigator.geolocation.watchPosition(pos=>{
-    let lat=pos.coords.latitude, lng=pos.coords.longitude;
-    if(!userMarker){
-      userMarker = L.marker([lat,lng]).addTo(map).bindPopup('📍 أنت هنا');
-      map.setView([lat,lng],15);
-    } else userMarker.setLatLng([lat,lng]);
-    drawRoute();
-    let d = map.distance([lat,lng],[destLat,destLng]);
-    if(d<50){ speak('وصلت للعيادة، الحمد لله على السلامة'); stopNav(); }
-    else if(d<200){ speak('قربت، بقالك شوية برك'); }
-  },()=>{alert('فعل GPS و اسمح للموقع')},{enableHighAccuracy:true});
-}
-function stopNav(){
-  if(watchId) navigator.geolocation.clearWatch(watchId);
-  document.getElementById('startBtn').style.display='block';
-  document.getElementById('stopBtn').style.display='none';
-  document.getElementById('statusTxt').innerText='متوقف';
-}
-</script>
+<script src="assets/navigation.js"></script>
 </body>
 </html>

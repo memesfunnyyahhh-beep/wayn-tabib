@@ -7,7 +7,7 @@ redirects = []
   [functions."*"]
 
 [build]
-publish = "/opt/build/repo/public"
+publish = "."
 publishOrigin = "config"
 
   [build.environment]
@@ -24,10 +24,61 @@ publishOrigin = "config"
 
   [build.services]
 
+# رؤوس عامة لكل الصفحات
 [[headers]]
 for = "/*"
 
   [headers.values]
-  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
   Referrer-Policy = "no-referrer"
   X-Content-Type-Options = "nosniff"
+
+# سياسة CSP صارمة لصفحات الموقع العادية.
+# المسارات هنا لا تتقاطع مع مسار صفحة الملاحة حتى لا تتعارض سياستان.
+[[headers]]
+for = "/"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/index.html"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/privacy"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/privacy.html"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/support/*"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/assets/*"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+# صفحة الملاحة تحتاج Leaflet من unpkg وبلاطات OpenStreetMap وخادم المسارات OSRM
+[[headers]]
+for = "/wintabib-navigation"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src https://router.project-osrm.org; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+[[headers]]
+for = "/wintabib-navigation.html"
+
+  [headers.values]
+  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src https://router.project-osrm.org; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

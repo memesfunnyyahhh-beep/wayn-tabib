@@ -60,10 +60,18 @@ if (hasDest) {
   document.getElementById('statusTxt').textContent = 'لم يُحدَّد موقع العيادة';
 }
 
+// نختار صوتًا عربيًا صراحةً إن توفر على الجهاز: أولًا الجزائري، ثم أي صوت عربي
+function pickArabicVoice() {
+  const voices = speechSynthesis.getVoices();
+  return voices.find(v => v.lang === 'ar-DZ') || voices.find(v => v.lang.toLowerCase().startsWith('ar')) || null;
+}
+
 function speak(txt) {
   try {
     const u = new SpeechSynthesisUtterance(txt);
-    u.lang = 'ar-DZ';
+    u.lang = 'ar';
+    const voice = pickArabicVoice();
+    if (voice) u.voice = voice;
     u.rate = 1;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);

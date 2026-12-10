@@ -70,15 +70,15 @@ for = "/assets/*"
   [headers.values]
   Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-# صفحة الملاحة تحتاج Leaflet من unpkg وبلاطات OpenStreetMap وخادم المسارات routing.openstreetmap.de
+# صفحة الملاحة تحتاج Leaflet من unpkg وبلاطات خريطة CARTO وخادم المسارات routing.openstreetmap.de
 [[headers]]
 for = "/wintabib-navigation"
 
   [headers.values]
-  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src https://routing.openstreetmap.de; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.basemaps.cartocdn.com; connect-src https://routing.openstreetmap.de; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 [[headers]]
 for = "/wintabib-navigation.html"
 
   [headers.values]
-  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src https://routing.openstreetmap.de; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+  Content-Security-Policy = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.basemaps.cartocdn.com; connect-src https://routing.openstreetmap.de; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

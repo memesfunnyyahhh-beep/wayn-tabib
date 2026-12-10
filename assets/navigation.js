@@ -12,6 +12,12 @@ const ARRIVED_METERS = 50;
 const NEAR_METERS = 200;
 const NEAR_RESET_METERS = 250;
 
+// عيادات قريبة من OpenStreetMap (Overpass). نطلب بحد أدنى دقيقة بين الطلبات
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const CLINIC_RADIUS_M = 3000;
+const CLINIC_REFRESH_MS = 60000;
+const CLINIC_MOVE_METERS = 500;
+
 const DIRECTIONS = {
   'left': 'يسار',
   'right': 'يمين',
@@ -25,6 +31,8 @@ const TURN_TYPES = ['turn', 'fork', 'end of road', 'off ramp', 'on ramp', 'merge
 let userDot = null, userAccuracy = null, routeLine = null, routeCase = null, watchId = null, mode = 'foot';
 let lastRouteAt = 0, routeSeq = 0, nearAnnounced = false, lastOffRouteAt = 0;
 let routeCoords = [], routeSteps = [], stepIdx = 0;
+let followMe = true, rotateMode = false;
+let lastClinicAt = 0, lastClinicPos = null;
 const spoken = new Set();
 
 const params = new URLSearchParams(location.search);
@@ -70,30 +78,43 @@ function toggleMapStyle() {
   document.getElementById('btnMap').textContent = darkMap ? '☀️ نهاري' : '🌙 ليلي';
 }
 
-if (hasDest) {
-  // دبوس وجهة مميز بدل الدبوس الافتراضي
-  const destIcon = L.divIcon({
-    className: 'dest-pin',
-    html: '<div class="pin"><b>🏥</b></div>',
-    iconSize: [36, 36],
-    iconAnchor: [18, 36],
-    popupAnchor: [0, -36]
-  });
-  // الاسم يأتي من الرابط، لذلك يُدرج كنص عادي وليس كـ HTML (منع XSS)
-  const popupContent = document.createElement('div');
-  popupContent.textContent = '🏥 ' + destName;
-  L.marker([destLat, destLng], { icon: destIcon }).addTo(map).bindPopup(popupContent).openPopup();
-} else {
-  // لا نعرض عيادة وهمية: بدون إحداثيات في الرابط لا توجد وجهة للملاحة
-  document.getElementById('startBtn').disabled = true;
-  document.getElementById('statusTxt').textContent = 'لم يُحدَّد موقع العيادة';
+// التتبع التلقائي: الخريطة تتبع النقطة الزرقاء ما لم تحرّكها بيدك
+function setFollow(on) {
+  followMe = on;
+  document.getElementById('btnCenter').hidden = on;
+}
+map.on('dragstart', () => { if (!rotateMode) setFollow(false); });
+document.getElementById('btnCenter').addEventListener('click', () => {
+  setFollow(true);
+  if (userDot) map.panTo(userDot.getLatLng());
+});
+
+// التدوير حسب اتجاه السير: تدور الخريطة كلها فتصبح وجهتك للأعلى
+function setRotate(on) {
+  rotateMode = on;
+  document.getElementById('btnRotate').classList.toggle('active', on);
+  if (on) {
+    // السحب والتقريب باللمس يعكسان الاتجاه على خريطة مدورة، لذلك نعطلهما
+    map.dragging.disable();
+    map.touchZoom.disable();
+    map.scrollWheelZoom.disable();
+    setFollow(true);
+    if (userDot) map.panTo(userDot.getLatLng(), { animate: false });
+  } else {
+    map.dragging.enable();
+    map.touchZoom.enable();
+    map.scrollWheelZoom.enable();
+    document.getElementById('map').style.transform = '';
+  }
 }
 
-// نختار صوتًا عربيًا صراحةً إن توفر على الجهاز: أولًا الجزائري، ثم أي صوت عربي
-function pickArabicVoice() {
-  const voices = speechSynthesis.getVoices();
-  return voices.find(v => v.lang === 'ar-DZ') || voices.find(v => v.lang.toLowerCase().startsWith('ar')) || null;
+function applyHeading(h) {
+  if (!rotateMode || !Number.isFinite(h)) return;
+  // scale يمنع ظهور الزوايا الفارغة بعد التدوير
+  document.getElementById('map').style.transform = 'rotate(' + (-h) + 'deg) scale(1.6)';
 }
+
+function parseModeBtns() {}
 
 function speak(txt) {
   try {
@@ -105,6 +126,12 @@ function speak(txt) {
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch (e) {}
+}
+
+// نختار صوتًا عربيًا صراحةً إن توفر على الجهاز: أولًا الجزائري، ثم أي صوت عربي
+function pickArabicVoice() {
+  const voices = speechSynthesis.getVoices();
+  return voices.find(v => v.lang === 'ar-DZ') || voices.find(v => v.lang.toLowerCase().startsWith('ar')) || null;
 }
 
 function setTracking(on, text) {
@@ -135,6 +162,7 @@ function updateUserDot(lat, lng, accuracy) {
   } else {
     userDot.setLatLng([lat, lng]);
     userAccuracy.setLatLng([lat, lng]).setRadius(accuracy);
+    if (followMe) map.panTo([lat, lng], { animate: true, duration: 0.5 });
   }
 }
 
@@ -178,6 +206,42 @@ function guideByStep(lat, lng) {
   }
 }
 
+// عيادات قريبة: تُجلب عند البدء وكل دقيقة أو عند التحرك أكثر من 500 متر
+async function loadNearbyClinics(lat, lng) {
+  const now = Date.now();
+  if (lastClinicPos && now - lastClinicAt < CLINIC_REFRESH_MS && map.distance(lastClinicPos, [lat, lng]) < CLINIC_MOVE_METERS) return;
+  lastClinicAt = now;
+  lastClinicPos = [lat, lng];
+  const q = '[out:json][timeout:20];nwr["amenity"~"^(doctors|clinic|hospital)$"](around:' + CLINIC_RADIUS_M + ',' + lat + ',' + lng + ');out center 40;';
+  try {
+    const r = await fetch(OVERPASS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(q)
+    });
+    if (!r.ok) return;
+    const j = await r.json();
+    clinicLayer.clearLayers();
+    for (const el of j.elements || []) {
+      const cLat = typeof el.lat === 'number' ? el.lat : (el.center && el.center.lat);
+      const cLng = typeof el.lon === 'number' ? el.lon : (el.center && el.center.lon);
+      if (typeof cLat !== 'number' || typeof cLng !== 'number') continue;
+      // اسم العيادة من OpenStreetMap يُدرج كنص فقط (منع XSS)
+      const content = document.createElement('div');
+      content.textContent = (el.tags && el.tags.name) || 'عيادة بدون اسم';
+      L.marker([cLat, cLng], { icon: nearIcon }).bindPopup(content).addTo(clinicLayer);
+    }
+  } catch (e) {}
+}
+
+const clinicLayer = L.layerGroup().addTo(map);
+const nearIcon = L.divIcon({
+  className: 'near-pin',
+  html: '<div class="npin">+</div>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11]
+});
+
 async function drawRoute(force = false) {
   if (!userDot || !hasDest) return;
   const now = Date.now();
@@ -206,7 +270,6 @@ async function drawRoute(force = false) {
         text: instructionText(s.maneuver)
       }));
       stepIdx = 0;
-      // خط المسار بإطار أبيض (أو داكن ليلًا) تحته لوضوحه فوق الشوارع
       if (routeCase) map.removeLayer(routeCase);
       if (routeLine) map.removeLayer(routeLine);
       routeCase = L.polyline(routeCoords, {
@@ -226,6 +289,7 @@ async function drawRoute(force = false) {
 function onPosition(pos) {
   const lat = pos.coords.latitude, lng = pos.coords.longitude;
   updateUserDot(lat, lng, pos.coords.accuracy);
+  if (pos.coords.heading !== null) applyHeading(pos.coords.heading);
   const d = map.distance([lat, lng], [destLat, destLng]);
   if (d < ARRIVED_METERS) {
     speak('وصلت للعيادة، الحمد لله على السلامة');
@@ -240,6 +304,7 @@ function onPosition(pos) {
     drawRoute();
   }
   guideByStep(lat, lng);
+  loadNearbyClinics(lat, lng);
   if (d < NEAR_METERS) {
     if (!nearAnnounced) {
       nearAnnounced = true;
@@ -264,6 +329,8 @@ function startNav() {
   nearAnnounced = false;
   spoken.clear();
   stepIdx = 0;
+  lastClinicPos = null;
+  setFollow(true);
   setTracking(true, 'جاري التتبع...');
   speak('نبدأ الملاحة إلى ' + destName + ', اتبع الطريق الأزرق');
   watchId = navigator.geolocation.watchPosition(onPosition, onGeoError, { enableHighAccuracy: true });
@@ -280,5 +347,6 @@ function stopNav() {
 document.getElementById('btnFoot').addEventListener('click', () => setMode('foot'));
 document.getElementById('btnCar').addEventListener('click', () => setMode('car'));
 document.getElementById('btnMap').addEventListener('click', toggleMapStyle);
+document.getElementById('btnRotate').addEventListener('click', () => setRotate(!rotateMode));
 document.getElementById('startBtn').addEventListener('click', startNav);
 document.getElementById('stopBtn').addEventListener('click', stopNav);

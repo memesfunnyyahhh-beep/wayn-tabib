@@ -3,7 +3,8 @@
 body{margin:0;background:#f6f8f7}
 header{background:#0b3d2e;color:#fff;padding:14px;text-align:center}
 header b{font-size:20px}
-#map{height:65vh;width:100%}
+#mapWrap{height:65vh;width:100%;overflow:hidden}
+#map{height:100%;width:100%;transition:transform .6s linear}
 .box{background:#fff;margin:12px;border-radius:16px;padding:14px;box-shadow:0 4px 20px rgba(0,0,0,.06)}
 .row{display:flex;justify-content:space-between;align-items:center}
 .big{font-size:22px;font-weight:900}
@@ -18,3 +19,5 @@ button:disabled{opacity:.5}
 /* دبوس الوجهة: قطرة حمراء مع أيقونة العيادة */
 .dest-pin .pin{width:36px;height:36px;border-radius:50% 50% 50% 0;background:#dc2626;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .dest-pin b{display:block;transform:rotate(45deg);text-align:center;line-height:30px;font-size:16px}
+/* عيادات قريبة */
+.npin{width:22px;height:22px;border-radius:50%;background:#16a34a;color:#fff;border:2px solid #fff;text-align:center;line-height:18px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.3)}

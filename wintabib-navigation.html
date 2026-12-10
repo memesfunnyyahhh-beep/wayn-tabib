@@ -9,13 +9,17 @@
 </head>
 <body>
 <header><b>🧭 وين نروح؟</b><br><small>وين طبيب - الملاحة للعيادة</small></header>
-<div id="map"></div>
+<div id="mapWrap"><div id="map"></div></div>
 <div class="box">
 <div class="row"><div><div class="big" id="dist">-- كم</div><small>المسافة المتبقية</small></div><div><div class="big" id="time">-- د</div><small>الوقت المتوقع</small></div><div><div class="big" id="status">📍</div><small id="statusTxt">بانتظار موقعك</small></div></div>
 <div class="modes">
 <button id="btnFoot" class="active" type="button">🚶 على رجليك</button>
 <button id="btnCar" type="button">🚗 بالسيارة</button>
+</div>
+<div class="modes">
 <button id="btnMap" type="button">🌙 ليلي</button>
+<button id="btnRotate" type="button">🧭 اتجاه السير</button>
+<button id="btnCenter" type="button" hidden>🎯 توسيط</button>
 </div>
 <button id="startBtn" type="button">▶️ ابدأ الملاحة + الصوت</button>
 <button id="stopBtn" class="stop" type="button" hidden>⏹️ أوقف الملاحة</button>

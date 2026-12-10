@@ -4,12 +4,28 @@
 const ROUTER_BASE = 'https://routing.openstreetmap.de';
 const ROUTE_INTERVAL_MS = 10000; // تحديث المسار تلقائيًا مرة كل 10 ثوانٍ كحد أقصى
 const ROUTE_HARD_MIN_MS = 1100;  // حد أدنى صارم بين أي طلبين
+const OFF_ROUTE_METERS = 40;     // إذا ابتعدت هذه المسافة عن الخط الأزرق نعيد حساب المسار فورًا
+const OFF_ROUTE_MIN_MS = 5000;   // أقل مدة بين إعادتين للحساب بسبب الخروج عن المسار
+const STEP_PRE_METERS = 150;     // تنبيه مسبق قبل المنعطف
+const STEP_NOW_METERS = 35;      // تعليمة المنعطف عند الاقتراب منه
 const ARRIVED_METERS = 50;
 const NEAR_METERS = 200;
 const NEAR_RESET_METERS = 250;
 
-let userMarker = null, routeLine = null, watchId = null, mode = 'foot';
-let lastRouteAt = 0, routeSeq = 0, nearAnnounced = false;
+const DIRECTIONS = {
+  'left': 'يسار',
+  'right': 'يمين',
+  'slight left': 'قليلاً يسار',
+  'slight right': 'قليلاً يمين',
+  'sharp left': 'يسار بحدة',
+  'sharp right': 'يمين بحدة'
+};
+const TURN_TYPES = ['turn', 'fork', 'end of road', 'off ramp', 'on ramp', 'merge'];
+
+let userDot = null, userAccuracy = null, routeLine = null, watchId = null, mode = 'foot';
+let lastRouteAt = 0, routeSeq = 0, nearAnnounced = false, lastOffRouteAt = 0;
+let routeCoords = [], routeSteps = [], stepIdx = 0;
+const spoken = new Set();
 
 const params = new URLSearchParams(location.search);
 
@@ -25,9 +41,12 @@ const hasDest = destLat !== null && destLng !== null;
 const destName = (params.get('name') || 'العيادة').slice(0, 100);
 
 const map = L.map('map').setView(hasDest ? [destLat, destLng] : [28.0, 2.6], hasDest ? 14 : 5);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Routing: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>'
+// خرائط CARTO Voyager: شوارع أوضح، وصور بدقة مضاعفة للشاشات عالية الدقة
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  subdomains: 'abcd',
+  maxZoom: 20,
+  detectRetina: true,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> | Routing: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>'
 }).addTo(map);
 
 if (hasDest) {
@@ -64,8 +83,66 @@ function setMode(m) {
   drawRoute(true);
 }
 
+// نقطة زرقاء لموقعك، ودائرة حولها تبيّن دقة GPS
+function updateUserDot(lat, lng, accuracy) {
+  if (!userDot) {
+    userAccuracy = L.circle([lat, lng], {
+      radius: accuracy, color: '#2563eb', weight: 1,
+      fillColor: '#2563eb', fillOpacity: 0.12, interactive: false
+    }).addTo(map);
+    userDot = L.circleMarker([lat, lng], {
+      radius: 9, color: '#ffffff', weight: 3,
+      fillColor: '#2563eb', fillOpacity: 1, interactive: false
+    }).addTo(map);
+    map.setView([lat, lng], 15);
+  } else {
+    userDot.setLatLng([lat, lng]);
+    userAccuracy.setLatLng([lat, lng]).setRadius(accuracy);
+  }
+}
+
+// نص التعليمة الصوتية للمنعطف، أو null إذا لا تحتاج إلى نطق
+function instructionText(m) {
+  if (m.type === 'roundabout' || m.type === 'rotary') return 'ادخل الدوار واخرج من المخرج الصحيح';
+  if (!TURN_TYPES.includes(m.type)) return null;
+  if (m.modifier === 'uturn') return 'استدر للخلف';
+  return DIRECTIONS[m.modifier] ? 'انعطف ' + DIRECTIONS[m.modifier] : null;
+}
+
+// أقرب مسافة من موقعك إلى الخط الأزرق
+function distanceToRoute(lat, lng) {
+  let best = Infinity;
+  for (const c of routeCoords) {
+    const d = map.distance([lat, lng], c);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+// ينطق التعليمات حسب اقترابك من كل منعطف
+function guideByStep(lat, lng) {
+  while (stepIdx < routeSteps.length) {
+    const s = routeSteps[stepIdx];
+    const d = map.distance([lat, lng], [s.lat, s.lng]);
+    const key = s.lat + ',' + s.lng;
+    if (d < STEP_NOW_METERS) {
+      if (s.text && !spoken.has(key + 'now')) {
+        spoken.add(key + 'now');
+        speak(s.text);
+      }
+      stepIdx++;
+      continue;
+    }
+    if (d < STEP_PRE_METERS && s.text && !spoken.has(key + 'pre')) {
+      spoken.add(key + 'pre');
+      speak('بعد ' + Math.round(d / 10) * 10 + ' متر، ' + s.text);
+    }
+    return;
+  }
+}
+
 async function drawRoute(force = false) {
-  if (!userMarker || !hasDest) return;
+  if (!userDot || !hasDest) return;
   const now = Date.now();
   const sinceLast = now - lastRouteAt;
   if (!force && sinceLast < ROUTE_INTERVAL_MS) return;
@@ -75,8 +152,8 @@ async function drawRoute(force = false) {
   }
   lastRouteAt = now;
   const seq = ++routeSeq;
-  const u = userMarker.getLatLng();
-  const url = `${ROUTER_BASE}/routed-${mode}/route/v1/driving/${u.lng},${u.lat};${destLng},${destLat}?overview=full&geometries=geojson`;
+  const u = userDot.getLatLng();
+  const url = `${ROUTER_BASE}/routed-${mode}/route/v1/driving/${u.lng},${u.lat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
   try {
     const r = await fetch(url);
     if (!r.ok) return;
@@ -84,9 +161,16 @@ async function drawRoute(force = false) {
     if (seq !== routeSeq) return; // وصل رد أقدم بعد رد أحدث، نتجاهله
     if (j.routes && j.routes[0]) {
       const route = j.routes[0];
-      const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+      routeCoords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+      const legSteps = route.legs && route.legs[0] ? route.legs[0].steps : [];
+      routeSteps = legSteps.map(s => ({
+        lat: s.maneuver.location[1],
+        lng: s.maneuver.location[0],
+        text: instructionText(s.maneuver)
+      }));
+      stepIdx = 0;
       if (routeLine) map.removeLayer(routeLine);
-      routeLine = L.polyline(coords, { color: '#2563eb', weight: 6 }).addTo(map);
+      routeLine = L.polyline(routeCoords, { color: '#2563eb', weight: 6 }).addTo(map);
       document.getElementById('dist').textContent = (route.distance / 1000).toFixed(2) + ' كم';
       document.getElementById('time').textContent = Math.round(route.duration / 60) + ' د';
     }
@@ -95,19 +179,21 @@ async function drawRoute(force = false) {
 
 function onPosition(pos) {
   const lat = pos.coords.latitude, lng = pos.coords.longitude;
-  if (!userMarker) {
-    userMarker = L.marker([lat, lng]).addTo(map).bindPopup('📍 أنت هنا');
-    map.setView([lat, lng], 15);
-  } else {
-    userMarker.setLatLng([lat, lng]);
-  }
+  updateUserDot(lat, lng, pos.coords.accuracy);
   const d = map.distance([lat, lng], [destLat, destLng]);
   if (d < ARRIVED_METERS) {
     speak('وصلت للعيادة، الحمد لله على السلامة');
     stopNav();
     return;
   }
-  drawRoute();
+  const offRoute = routeCoords.length > 0 && distanceToRoute(lat, lng) > OFF_ROUTE_METERS;
+  if (offRoute && Date.now() - lastOffRouteAt > OFF_ROUTE_MIN_MS) {
+    lastOffRouteAt = Date.now();
+    drawRoute(true); // خرجت عن المسار: نحسب مسارًا جديدًا فورًا
+  } else {
+    drawRoute();
+  }
+  guideByStep(lat, lng);
   if (d < NEAR_METERS) {
     if (!nearAnnounced) {
       nearAnnounced = true;
@@ -130,6 +216,8 @@ function startNav() {
     return;
   }
   nearAnnounced = false;
+  spoken.clear();
+  stepIdx = 0;
   setTracking(true, 'جاري التتبع...');
   speak('نبدأ الملاحة إلى ' + destName + ', اتبع الطريق الأزرق');
   watchId = navigator.geolocation.watchPosition(onPosition, onGeoError, { enableHighAccuracy: true });
